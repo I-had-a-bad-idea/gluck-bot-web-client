@@ -2,6 +2,7 @@
 
 (() => {
   const SESSION_KEY = "gluck-bot.session";
+  const WEBCLIENT_AUTH_HEADER = "X-Gluck-Webclient";
   const REFRESH_LOCK_NAME = "gluck-bot-session-refresh";
   const ACCESS_TOKEN_REFRESH_BUFFER_MS = 30_000;
   let session = null;
@@ -33,36 +34,46 @@
       localStorage.setItem(SESSION_KEY, JSON.stringify(session));
       sessionStorage.removeItem(SESSION_KEY);
     } catch {
-      throw new Error("Die Sitzung konnte nicht dauerhaft gespeichert werden.");
+      throw new Error("Die Sitzung konnte nicht gespeichert werden.");
+    }
+  }
+
+  function clearStoredSession() {
+    for (const storageName of ["localStorage", "sessionStorage"]) {
+      try {
+        window[storageName].removeItem(SESSION_KEY);
+      } catch (error) {
+        console.error(`Could not clear the ${storageName} session metadata.`, error);
+      }
     }
   }
 
   function clearSession() {
     session = null;
-    let failed = false;
-    for (const storageName of ["localStorage", "sessionStorage"]) {
-      try {
-        window[storageName].removeItem(SESSION_KEY);
-      } catch {
-        failed = true;
-      }
-    }
-    if (failed) {
-      console.error("Could not remove the complete Gluck-Bot session from browser storage.");
-    }
-    window.location.replace("/login");
+    clearStoredSession();
+    void fetch("/webclient/logout", {
+      method: "POST",
+      headers: { [WEBCLIENT_AUTH_HEADER]: "1" },
+    })
+      .catch((error) => {
+        console.error("Could not clear the server-side webclient session.", error);
+      })
+      .finally(() => {
+        window.location.replace("/login");
+      });
   }
 
-  function validateStoredSession(parsedSession) {
+  function validateStoredSession(value) {
     if (
-      !parsedSession ||
-      typeof parsedSession.access_token !== "string" ||
-      typeof parsedSession.refresh_token !== "string"
+      !value ||
+      value.auth_version !== 2 ||
+      typeof value.access_token_expires_at !== "number" ||
+      typeof value.is_teacher !== "boolean" ||
+      typeof value.is_anonymous !== "boolean"
     ) {
-      clearSession();
-      throw new Error("Die gespeicherte Sitzung ist unvollständig. Bitte melde dich erneut an.");
+      throw new Error("Die gespeicherte Sitzung ist ungültig. Bitte melde dich erneut an.");
     }
-    return parsedSession;
+    return value;
   }
 
   function readSession() {
@@ -71,10 +82,6 @@
       storedSession = localStorage.getItem(SESSION_KEY);
       if (!storedSession) {
         storedSession = sessionStorage.getItem(SESSION_KEY);
-        if (storedSession) {
-          localStorage.setItem(SESSION_KEY, storedSession);
-          sessionStorage.removeItem(SESSION_KEY);
-        }
       }
     } catch {
       throw new Error("Der Browserspeicher ist nicht verfügbar. Bitte prüfe deine Einstellungen.");
@@ -88,11 +95,10 @@
     try {
       session = validateStoredSession(JSON.parse(storedSession));
     } catch (error) {
-      if (error instanceof SyntaxError) {
-        clearSession();
-        throw new Error("Die gespeicherte Sitzung ist ungültig. Bitte melde dich erneut an.");
-      }
-      throw error;
+      clearSession();
+      throw error instanceof Error
+        ? error
+        : new Error("Die gespeicherte Sitzung ist ungültig. Bitte melde dich erneut an.");
     }
     return session;
   }
@@ -105,22 +111,18 @@
   }
 
   async function refreshSessionUnderLock(force) {
-    const previousAccessToken = session.access_token;
+    const previousExpiration = session.access_token_expires_at;
     const storedSession = readSession();
     if (storedSession) {
       session = storedSession;
       if (
-        session.access_token !== previousAccessToken &&
+        session.access_token_expires_at !== previousExpiration &&
         !accessTokenNeedsRefresh()
       ) {
         return;
       }
     }
 
-    if (!session.refresh_token) {
-      clearSession();
-      throw new Error("Kein Erneuerungstoken verfügbar. Bitte melde dich erneut an.");
-    }
     if (!force && !accessTokenNeedsRefresh()) {
       return;
     }
@@ -129,8 +131,7 @@
       method: "POST",
       headers: {
         Accept: "application/json",
-        Authorization: `Bearer ${session.access_token}`,
-        "X-Refresh-Token": session.refresh_token,
+        [WEBCLIENT_AUTH_HEADER]: "1",
       },
     });
     const data = await readJsonResponse(response);
@@ -176,7 +177,7 @@
         headers: {
           ...(options.headers || {}),
           Accept: "application/json",
-          Authorization: `Bearer ${session.access_token}`,
+          [WEBCLIENT_AUTH_HEADER]: "1",
         },
       });
 
@@ -185,7 +186,6 @@
       await refreshSession(true);
       response = await sendRequest();
     }
-
     return response;
   }
 
@@ -199,17 +199,13 @@
   }
 
   function updateTokens(data) {
-    const accessToken = data.jwt && data.jwt.token;
-    const refreshToken = data.refresh_token && data.refresh_token.token;
     const expiresIn = data.jwt && data.jwt.expires_in;
     if (
-      typeof accessToken !== "string" ||
-      typeof refreshToken !== "string" ||
       typeof expiresIn !== "number" ||
       !Number.isFinite(expiresIn) ||
       expiresIn <= 0
     ) {
-      throw new Error("Der Server hat ungültige Sitzungstoken gesendet.");
+      throw new Error("Der Server hat eine ungültige Sitzung gesendet.");
     }
     if (!session) {
       throw new Error("Die Sitzung ist abgelaufen. Bitte melde dich erneut an.");
@@ -217,32 +213,13 @@
 
     session = {
       ...session,
-      access_token: accessToken,
-      refresh_token: refreshToken,
       access_token_expires_at: Date.now() + expiresIn * 1000,
     };
-    try {
-      saveSession();
-    } catch {
-      clearSession();
-      throw new Error("Die Anmeldedaten wurden geändert, aber die Sitzung konnte nicht gespeichert werden.");
-    }
+    saveSession();
   }
 
   function isAnonymous() {
-    if (session && session.is_anonymous === true) {
-      return true;
-    }
-
-    try {
-      const payloadPart = session.access_token.split(".")[1];
-      let base64 = payloadPart.replace(/-/g, "+").replace(/_/g, "/");
-      base64 += "=".repeat((4 - (base64.length % 4)) % 4);
-      const payload = JSON.parse(atob(base64));
-      return payload.auth_user.user_role === "ANONYMOUS";
-    } catch {
-      return false;
-    }
+    return session ? session.is_anonymous === true : false;
   }
 
   window.GluckSession = Object.freeze({

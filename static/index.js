@@ -4,22 +4,31 @@ const SESSION_KEY = "gluck-bot.session";
 let hasSession = false;
 
 for (const storageName of ["localStorage", "sessionStorage"]) {
+  let storage;
+  let storedSession;
   try {
-    const storedSession = window[storageName].getItem(SESSION_KEY);
-    if (!storedSession) {
-      continue;
-    }
+    storage = window[storageName];
+    storedSession = storage.getItem(SESSION_KEY);
+  } catch {
+    continue;
+  }
 
+  if (!storedSession) {
+    continue;
+  }
+  try {
     const parsedSession = JSON.parse(storedSession);
-    if (
-      typeof parsedSession.access_token === "string" &&
-      typeof parsedSession.refresh_token === "string"
-    ) {
+    if (parsedSession && parsedSession.auth_version === 2) {
       hasSession = true;
       break;
     }
   } catch {
-    continue;
+    // Remove invalid or pre-cookie session data below.
+  }
+  try {
+    storage.removeItem(SESSION_KEY);
+  } catch (error) {
+    console.error(`Could not clear the ${storageName} session metadata.`, error);
   }
 }
 

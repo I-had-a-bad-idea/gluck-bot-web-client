@@ -5,11 +5,11 @@ The server serves `templates/index.html` as its landing page and exposes files
 from `static/` at `/static/`. The landing page routes visitors with a saved
 session to `/chat` and other visitors to `/login`.
 
-The login and registration pages are served at `/login` and `/register`. Their
-form handler posts to the V2 account API and keeps the returned session tokens
-in `localStorage` across browser visits. The chat refreshes short-lived access
-tokens automatically and persists the rotated tokens; logging out removes the
-stored session. The login page also supports starting an anonymous session.
+The login and registration pages are served at `/login` and `/register`. The
+webclient keeps only non-sensitive session metadata in browser storage. Access
+and refresh tokens are held in `HttpOnly` cookies and rotated through the V2
+refresh endpoint. Logging out clears the server-side cookies. Both pages support
+starting an anonymous session.
 
 The chat page is served at `/chat`. It uses the V2 chat API for history and
 questions, refreshes access tokens shortly before expiry, and retries once

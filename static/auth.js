@@ -33,12 +33,8 @@ async function readJsonResponse(response) {
 }
 
 function sessionFromResponse(result, isAnonymous) {
-  const accessToken = result.jwt && result.jwt.token;
-  const refreshToken = result.refresh_token && result.refresh_token.token;
   const expiresIn = result.jwt && result.jwt.expires_in;
   if (
-    typeof accessToken !== "string" ||
-    typeof refreshToken !== "string" ||
     typeof expiresIn !== "number" ||
     !Number.isFinite(expiresIn) ||
     expiresIn <= 0
@@ -47,8 +43,7 @@ function sessionFromResponse(result, isAnonymous) {
   }
 
   return {
-    access_token: accessToken,
-    refresh_token: refreshToken,
+    auth_version: 2,
     access_token_expires_at: Date.now() + expiresIn * 1000,
     is_teacher: result.is_teacher === true,
     is_anonymous: isAnonymous,
@@ -73,6 +68,7 @@ async function authenticate(endpoint, payload, successMessage, isAnonymous = fal
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
+        "X-Gluck-Webclient": "1",
       },
       body: JSON.stringify(payload),
     });
@@ -109,20 +105,34 @@ async function authenticate(endpoint, payload, successMessage, isAnonymous = fal
 }
 
 function hasStoredSession() {
-  try {
-    const storedSession =
-      localStorage.getItem(SESSION_KEY) || sessionStorage.getItem(SESSION_KEY);
-    if (!storedSession) {
-      return false;
+  for (const storageName of ["localStorage", "sessionStorage"]) {
+    let storage;
+    let storedSession;
+    try {
+      storage = window[storageName];
+      storedSession = storage.getItem(SESSION_KEY);
+    } catch {
+      continue;
     }
-    const parsedSession = JSON.parse(storedSession);
-    return (
-      typeof parsedSession.access_token === "string" &&
-      typeof parsedSession.refresh_token === "string"
-    );
-  } catch {
-    return false;
+
+    if (!storedSession) {
+      continue;
+    }
+    try {
+      const parsedSession = JSON.parse(storedSession);
+      if (parsedSession && parsedSession.auth_version === 2) {
+        return true;
+      }
+    } catch {
+      // Remove invalid or pre-cookie session data below.
+    }
+    try {
+      storage.removeItem(SESSION_KEY);
+    } catch (error) {
+      console.error(`Could not clear the ${storageName} session metadata.`, error);
+    }
   }
+  return false;
 }
 
 if (hasStoredSession()) {
