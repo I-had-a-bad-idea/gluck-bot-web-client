@@ -26,3 +26,6 @@ Supported types are HTML, TXT, Markdown, CSV, JSON, PDF, and DOCX files up to
 
 The authenticated settings page is served at `/settings`. It supports changing
 the username or password and deleting the account
+
+The public legal pages are available at `/nutzungshinweise`, and `/datenschutzerklaerung`.
+Links are shown on each webclient page.

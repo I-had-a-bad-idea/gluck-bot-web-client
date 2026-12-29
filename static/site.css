@@ -158,6 +158,33 @@ textarea:focus-visible {
   font-weight: 700;
 }
 
+.site-footer {
+  display: flex;
+  justify-content: center;
+  gap: 1rem;
+  padding: 0.8rem 1rem;
+  border-top: 1px solid var(--color-outline-variant);
+  font-size: 0.9rem;
+}
+
+.legal-main {
+  width: min(100% - 2rem, 52rem);
+  margin: 0 auto;
+  line-height: 1.6;
+}
+
+.legal-main section + section {
+  margin-top: 2rem;
+}
+
+.legal-main h2 {
+  margin-bottom: 0.5rem;
+}
+
+.legal-main address {
+  font-style: normal;
+}
+
 .page-main {
   width: min(100% - 2rem, 42rem);
   margin: clamp(2rem, 8vh, 5rem) auto;
