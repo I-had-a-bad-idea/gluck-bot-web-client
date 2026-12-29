@@ -28,9 +28,11 @@
           <input id="password" name="password" type="password" autocomplete="current-password"
                  minlength="3" maxlength="200" required>
         </p>
-        <button type="submit">Anmelden</button>
+        <div class="auth-actions">
+          <button type="submit">Anmelden</button>
+          <button type="button" data-anonymous-login>Anonym bleiben</button>
+        </div>
       </form>
-      <button type="button" data-anonymous-login>Anonym bleiben</button>
       <p data-auth-status role="status" aria-live="polite"></p>
     </main>
     <footer class="site-footer">
