@@ -32,7 +32,7 @@ async function readJsonResponse(response) {
   return data;
 }
 
-function sessionFromResponse(result) {
+function sessionFromResponse(result, isAnonymous) {
   const accessToken = result.jwt && result.jwt.token;
   const refreshToken = result.refresh_token && result.refresh_token.token;
   const expiresIn = result.jwt && result.jwt.expires_in;
@@ -51,10 +51,11 @@ function sessionFromResponse(result) {
     refresh_token: refreshToken,
     access_token_expires_at: Date.now() + expiresIn * 1000,
     is_teacher: result.is_teacher === true,
+    is_anonymous: isAnonymous,
   };
 }
 
-async function authenticate(endpoint, payload, successMessage) {
+async function authenticate(endpoint, payload, successMessage, isAnonymous = false) {
   const buttons = [
     ...(authForm instanceof HTMLFormElement
       ? authForm.querySelectorAll('button[type="submit"]')
@@ -81,7 +82,7 @@ async function authenticate(endpoint, payload, successMessage) {
       throw new Error(messageFromErrorResponse(result, response.status));
     }
 
-    const session = sessionFromResponse(result);
+    const session = sessionFromResponse(result, isAnonymous);
     try {
       localStorage.setItem(SESSION_KEY, JSON.stringify(session));
       sessionStorage.removeItem(SESSION_KEY);
@@ -176,6 +177,7 @@ if (hasStoredSession()) {
           "/v2/account/login/anonymous",
           {},
           "Du verwendest Gluck-Bot anonym.",
+          true,
         );
       });
     }

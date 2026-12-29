@@ -1,14 +1,12 @@
 "use strict";
 
-const SESSION_KEY = "gluck-bot.session";
-const REFRESH_LOCK_NAME = "gluck-bot-session-refresh";
-const ACCESS_TOKEN_REFRESH_BUFFER_MS = 30_000;
 const chatListElement = document.querySelector("#chat-list");
 const chatListStatus = document.querySelector("#chat-list-status");
 const chatStatus = document.querySelector("#chat-status");
 const messagesElement = document.querySelector("#messages");
 const activeChatTitle = document.querySelector("#active-chat-title");
 const newChatButton = document.querySelector("#new-chat-button");
+const settingsLink = document.querySelector("#settings-link");
 const logoutButton = document.querySelector("#logout-button");
 const chatForm = document.querySelector("#chat-form");
 const questionInput = document.querySelector("#question");
@@ -22,6 +20,7 @@ const requiredElements = [
   messagesElement,
   activeChatTitle,
   newChatButton,
+  settingsLink,
   logoutButton,
   chatForm,
   questionInput,
@@ -32,221 +31,20 @@ const requiredElements = [
 if (requiredElements.some((element) => !(element instanceof HTMLElement))) {
   throw new Error("Die Chat-Seite ist unvollständig.");
 }
+if (!window.GluckSession) {
+  throw new Error("Die Sitzungsfunktionen konnten nicht geladen werden.");
+}
 
 let session = null;
+const sessionApi = window.GluckSession;
 let chats = [];
 let activeChatId = null;
 let activeChatName = "";
 let messages = [];
 let isBusy = false;
-let refreshPromise = null;
 
 function showStatus(message) {
   chatStatus.textContent = message;
-}
-
-function messageFromErrorResponse(data, status) {
-  const apiError = data.error && typeof data.error === "object" ? data.error : {};
-  const parts = [apiError.message, apiError.details, apiError.suggestion, data.message];
-  const message = parts.filter((part) => typeof part === "string" && part.length > 0).join(" ");
-  return message || `Die Anfrage ist fehlgeschlagen (HTTP ${status}).`;
-}
-
-async function readJsonResponse(response) {
-  let data;
-  try {
-    data = await response.json();
-  } catch {
-    throw new Error("Der Server hat keine gültige JSON-Antwort gesendet.");
-  }
-
-  if (!data || typeof data !== "object") {
-    throw new Error("Der Server hat eine unerwartete Antwort gesendet.");
-  }
-  return data;
-}
-
-function saveSession() {
-  try {
-    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-    sessionStorage.removeItem(SESSION_KEY);
-  } catch {
-    throw new Error("Die Sitzung konnte nicht dauerhaft gespeichert werden.");
-  }
-}
-
-function clearSession() {
-  session = null;
-  let failed = false;
-  for (const storageName of ["localStorage", "sessionStorage"]) {
-    try {
-      window[storageName].removeItem(SESSION_KEY);
-    } catch {
-      failed = true;
-    }
-  }
-  if (failed) {
-    showStatus("Die Sitzung konnte nicht vollständig aus dem Browserspeicher entfernt werden.");
-  }
-  window.location.replace("/login");
-}
-
-function validateStoredSession(parsedSession) {
-  if (
-    !parsedSession ||
-    typeof parsedSession.access_token !== "string" ||
-    typeof parsedSession.refresh_token !== "string"
-  ) {
-    clearSession();
-    throw new Error("Die gespeicherte Sitzung ist unvollständig. Bitte melde dich erneut an.");
-  }
-  return parsedSession;
-}
-
-function readSession() {
-  let storedSession;
-  try {
-    storedSession = localStorage.getItem(SESSION_KEY);
-    if (!storedSession) {
-      storedSession = sessionStorage.getItem(SESSION_KEY);
-      if (storedSession) {
-        localStorage.setItem(SESSION_KEY, storedSession);
-        sessionStorage.removeItem(SESSION_KEY);
-      }
-    }
-  } catch {
-    throw new Error("Der Browserspeicher ist nicht verfügbar. Bitte prüfe deine Einstellungen.");
-  }
-
-  if (!storedSession) {
-    return null;
-  }
-
-  let parsedSession;
-  try {
-    parsedSession = JSON.parse(storedSession);
-  } catch {
-    clearSession();
-    throw new Error("Die gespeicherte Sitzung ist ungültig. Bitte melde dich erneut an.");
-  }
-
-  return validateStoredSession(parsedSession);
-}
-
-function accessTokenNeedsRefresh() {
-  return (
-    !Number.isFinite(session.access_token_expires_at) ||
-    session.access_token_expires_at <= Date.now() + ACCESS_TOKEN_REFRESH_BUFFER_MS
-  );
-}
-
-async function refreshSessionUnderLock(force) {
-  const previousAccessToken = session.access_token;
-  const storedSession = readSession();
-  if (storedSession) {
-    session = storedSession;
-    if (
-      session.access_token !== previousAccessToken &&
-      !accessTokenNeedsRefresh()
-    ) {
-      return;
-    }
-  }
-
-  if (!session.refresh_token) {
-    clearSession();
-    throw new Error("Kein Erneuerungstoken verfügbar. Bitte melde dich erneut an.");
-  }
-  if (!force && !accessTokenNeedsRefresh()) {
-    return;
-  }
-
-  const response = await fetch("/v2/account/refresh-jwt", {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      Authorization: `Bearer ${session.access_token}`,
-      "X-Refresh-Token": session.refresh_token,
-    },
-  });
-  const data = await readJsonResponse(response);
-
-  if (!response.ok) {
-    if (response.status === 401) {
-      clearSession();
-    }
-    throw new Error(messageFromErrorResponse(data, response.status));
-  }
-
-  const accessToken = data.jwt && data.jwt.token;
-  const refreshToken = data.refresh_token && data.refresh_token.token;
-  const expiresIn = data.jwt && data.jwt.expires_in;
-  if (
-    typeof accessToken !== "string" ||
-    typeof refreshToken !== "string" ||
-    typeof expiresIn !== "number" ||
-    !Number.isFinite(expiresIn) ||
-    expiresIn <= 0
-  ) {
-    throw new Error("Der Server hat ungültige Sitzungstoken gesendet.");
-  }
-
-  session = {
-    ...session,
-    access_token: accessToken,
-    refresh_token: refreshToken,
-    access_token_expires_at: Date.now() + expiresIn * 1000,
-  };
-  saveSession();
-}
-
-function refreshSession(force = false) {
-  if (!refreshPromise) {
-    const refresh = () => refreshSessionUnderLock(force);
-    refreshPromise =
-      navigator.locks && typeof navigator.locks.request === "function"
-        ? navigator.locks.request(REFRESH_LOCK_NAME, refresh)
-        : refresh();
-    refreshPromise = refreshPromise.finally(() => {
-      refreshPromise = null;
-    });
-  }
-  return refreshPromise;
-}
-
-async function apiRequest(path, options = {}) {
-  if (!session) {
-    window.location.replace("/login");
-    throw new Error("Bitte melde dich an, um den Chat zu verwenden.");
-  }
-
-  await refreshSession();
-
-  const sendRequest = () =>
-    fetch(path, {
-      ...options,
-      headers: {
-        ...(options.headers || {}),
-        Accept: "application/json",
-        Authorization: `Bearer ${session.access_token}`,
-      },
-    });
-
-  let response = await sendRequest();
-  if (response.status === 401) {
-    await refreshSession(true);
-    response = await sendRequest();
-    if (response.status === 401) {
-      clearSession();
-      throw new Error("Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.");
-    }
-  }
-
-  const data = await readJsonResponse(response);
-  if (!response.ok) {
-    throw new Error(messageFromErrorResponse(data, response.status));
-  }
-  return data;
 }
 
 function setBusy(busy) {
@@ -360,7 +158,7 @@ async function openChat(chatId) {
   setBusy(true);
 
   try {
-    const data = await apiRequest(
+    const data = await sessionApi.apiRequest(
       `/v2/chats/${encodeURIComponent(activeChatId)}/history`,
     );
     if (!Array.isArray(data.history)) {
@@ -384,7 +182,7 @@ async function openChat(chatId) {
 async function loadChats() {
   setBusy(true);
   try {
-    const data = await apiRequest("/v2/chats?limit=100");
+    const data = await sessionApi.apiRequest("/v2/chats?limit=100");
     if (!Array.isArray(data.chats)) {
       throw new Error("Die Chatliste hat ein ungültiges Format.");
     }
@@ -425,7 +223,7 @@ function startNewChat() {
 }
 
 async function createServerChat() {
-  const data = await apiRequest("/v2/chats/create", {
+  const data = await sessionApi.apiRequest("/v2/chats/create", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({}),
@@ -459,7 +257,7 @@ async function sendQuestion() {
       await createServerChat();
     }
 
-    const data = await apiRequest(
+    const data = await sessionApi.apiRequest(
       `/v2/chats/${encodeURIComponent(activeChatId)}/ask`,
       {
         method: "POST",
@@ -522,15 +320,16 @@ questionInput.addEventListener("input", () => {
 });
 
 newChatButton.addEventListener("click", startNewChat);
-logoutButton.addEventListener("click", clearSession);
+logoutButton.addEventListener("click", sessionApi.clearSession);
 
 async function initializeChat() {
   try {
-    session = readSession();
+    session = sessionApi.readSession();
     if (!session) {
       window.location.replace("/login");
       return;
     }
+    settingsLink.hidden = sessionApi.isAnonymous();
 
     await loadChats();
   } catch (error) {

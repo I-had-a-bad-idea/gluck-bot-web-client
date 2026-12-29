@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Gluck-Bot | Chat</title>
     <link rel="stylesheet" href="/static/site.css">
+    <script src="/static/session.js" defer></script>
     <script src="/static/chat.js" defer></script>
   </head>
   <body>
@@ -12,7 +13,7 @@
       <a class="brand" href="/">Gluck-Bot</a>
       <nav aria-label="Hauptnavigation">
         <a href="/">Startseite</a>
-        <a href="/login">Anmelden</a>
+        <a id="settings-link" href="/settings" hidden>Einstellungen</a>
         <button id="logout-button" type="button">Abmelden</button>
       </nav>
     </header>
