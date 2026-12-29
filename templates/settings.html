@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Gluck-Bot | Einstellungen</title>
+    <link rel="stylesheet" href="/static/site.css">
+    <script src="/static/session.js" defer></script>
+    <script src="/static/settings.js" defer></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/">Gluck-Bot</a>
+      <nav aria-label="Hauptnavigation">
+        <a href="/chat">Zum Chat</a>
+        <button id="logout-button" type="button">Abmelden</button>
+      </nav>
+    </header>
+    <main class="page-main settings-main">
+      <h1>Einstellungen</h1>
+      <p class="settings-description">
+        Ändere hier deinen Nutzernamen oder dein Passwort. Für beide Änderungen
+        benötigst du dein aktuelles Passwort.
+      </p>
+
+      <section class="settings-section" aria-labelledby="username-heading">
+        <h2 id="username-heading">Nutzernamen ändern</h2>
+        <form id="username-form" class="auth-form" method="post" action="/settings">
+          <p>
+            <label for="new-username">Neuer Nutzername</label>
+            <input id="new-username" name="new_username" type="text"
+                   autocomplete="username" minlength="3" maxlength="100"
+                   pattern="[-A-Za-z0-9_]+" required>
+          </p>
+          <p>
+            <label for="confirm-username">Neuen Nutzernamen wiederholen</label>
+            <input id="confirm-username" name="confirm_username" type="text"
+                   autocomplete="username" minlength="3" maxlength="100"
+                   pattern="[-A-Za-z0-9_]+" required>
+          </p>
+          <p>
+            <label for="username-current-password">Aktuelles Passwort</label>
+            <input id="username-current-password" name="current_password"
+                   type="password" autocomplete="current-password"
+                   minlength="3" maxlength="200" required>
+          </p>
+          <button type="submit">Nutzernamen ändern</button>
+          <p id="username-status" class="settings-status" role="status"
+             aria-live="polite"></p>
+        </form>
+      </section>
+
+      <section class="settings-section" aria-labelledby="password-heading">
+        <h2 id="password-heading">Passwort ändern</h2>
+        <form id="password-form" class="auth-form" method="post" action="/settings">
+          <p>
+            <label for="password-current-password">Aktuelles Passwort</label>
+            <input id="password-current-password" name="current_password"
+                   type="password" autocomplete="current-password"
+                   minlength="3" maxlength="200" required>
+          </p>
+          <p>
+            <label for="new-password">Neues Passwort</label>
+            <input id="new-password" name="new_password" type="password"
+                   autocomplete="new-password" minlength="3" maxlength="200"
+                   required>
+          </p>
+          <p>
+            <label for="confirm-password">Neues Passwort wiederholen</label>
+            <input id="confirm-password" name="confirm_password" type="password"
+                   autocomplete="new-password" minlength="3" maxlength="200"
+                   required>
+          </p>
+          <button type="submit">Passwort ändern</button>
+          <p id="password-status" class="settings-status" role="status"
+             aria-live="polite"></p>
+        </form>
+      </section>
+
+      <section class="settings-section danger-zone" aria-labelledby="delete-heading">
+        <h2 id="delete-heading">Account löschen</h2>
+        <p class="settings-description">
+          Das Löschen des Accounts kann nicht rückgängig gemacht werden.
+        </p>
+        <form id="delete-form" class="auth-form" method="post" action="/settings">
+          <p>
+            <label for="delete-password">Passwort bestätigen</label>
+            <input id="delete-password" name="password" type="password"
+                   autocomplete="current-password" minlength="3" maxlength="200"
+                   required>
+          </p>
+          <button class="danger-button" type="submit">Account dauerhaft löschen</button>
+          <p id="delete-status" class="settings-status" role="status"
+             aria-live="polite"></p>
+        </form>
+      </section>
+    </main>
+  </body>
+</html>

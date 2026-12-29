@@ -213,6 +213,50 @@ textarea:focus-visible {
   color: var(--color-error);
 }
 
+.settings-main {
+  width: min(100% - 2rem, 48rem);
+}
+
+.settings-description {
+  color: var(--color-text-muted);
+  line-height: 1.5;
+}
+
+.settings-section {
+  padding: 1.25rem 0;
+  border-top: 1px solid var(--color-outline-variant);
+}
+
+.settings-section h2 {
+  margin: 0 0 1rem;
+  font-size: 1.15rem;
+}
+
+.settings-section .settings-description {
+  margin-top: 0;
+}
+
+.settings-status {
+  min-height: 1.4em;
+  margin: 0.25rem 0 0;
+  color: var(--color-text-muted);
+}
+
+.settings-status[data-state="error"] {
+  color: var(--color-error);
+}
+
+.danger-zone h2 {
+  color: var(--color-error);
+}
+
+.danger-button {
+  justify-self: start;
+  border: 1px solid var(--color-error);
+  color: var(--color-error);
+  background: transparent;
+}
+
 .chat-layout {
   display: flex;
   width: min(100%, 1500px);

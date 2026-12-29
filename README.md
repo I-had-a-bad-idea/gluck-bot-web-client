@@ -15,3 +15,6 @@ The chat page is served at `/chat`. It uses the V2 chat API for history and
 questions, refreshes access tokens shortly before expiry, and retries once
 after an unexpected 401 response. Visitors without a usable session are
 redirected to `/login`.
+
+The authenticated settings page is served at `/settings`. It supports changing
+the username or password and deleting the account
