@@ -332,8 +332,17 @@ textarea:focus-visible {
   gap: 0.4rem;
 }
 
+.chat-list-row {
+  display: flex;
+  min-width: 0;
+  align-items: stretch;
+  gap: 0.25rem;
+}
+
 .chat-list-item {
-  width: 100%;
+  width: auto;
+  min-width: 0;
+  flex: 1;
   overflow: hidden;
   text-align: left;
   text-overflow: ellipsis;
@@ -349,6 +358,85 @@ textarea:focus-visible {
 .chat-list-item[aria-current="true"] {
   color: var(--color-on-primary);
   background: var(--color-primary-container);
+}
+
+.chat-list-menu {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.chat-list-menu summary {
+  display: grid;
+  width: 2.5rem;
+  height: 100%;
+  place-items: center;
+  border-radius: 0.75rem;
+  background: var(--color-surface-low);
+  color: var(--color-text-muted);
+  cursor: pointer;
+  list-style: none;
+}
+
+.chat-list-menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.chat-list-menu[open] summary,
+.chat-list-menu summary:hover {
+  background: var(--color-surface-hover);
+}
+
+.chat-list-menu-actions {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  display: grid;
+  min-width: 8rem;
+  gap: 0.2rem;
+  padding: 0.3rem;
+  border: 1px solid var(--color-outline-variant);
+  border-radius: 0.6rem;
+  background: var(--color-panel);
+  box-shadow: 0 0.3rem 0.8rem rgb(0 0 0 / 15%);
+}
+
+.chat-list-menu:not([open]) .chat-list-menu-actions {
+  display: none;
+}
+
+.chat-list-menu-actions button {
+  padding: 0.45rem 0.6rem;
+  color: var(--color-text);
+  background: transparent;
+  text-align: left;
+}
+
+.chat-list-menu-actions button:hover {
+  background: var(--color-surface-hover);
+}
+
+.chat-pagination {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+}
+
+.chat-pagination[hidden] {
+  display: none;
+}
+
+.chat-pagination button {
+  padding: 0.45rem 0.55rem;
+  font-size: 0.78rem;
+}
+
+.chat-page-indicator {
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  text-align: center;
 }
 
 .chat-main {

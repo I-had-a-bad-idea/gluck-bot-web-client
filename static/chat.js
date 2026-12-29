@@ -13,6 +13,10 @@ const questionInput = document.querySelector("#question");
 const sendButton = document.querySelector("#send-button");
 const useDocumentsInput = document.querySelector("#use-documents");
 const documentsLink = document.querySelector("#documents-link");
+const chatPaginationElement = document.querySelector("#chat-pagination");
+const olderChatsButton = document.querySelector("#older-chats-button");
+const newerChatsButton = document.querySelector("#newer-chats-button");
+const chatPageIndicator = document.querySelector("#chat-page-indicator");
 
 const requiredElements = [
   chatListElement,
@@ -28,6 +32,10 @@ const requiredElements = [
   sendButton,
   useDocumentsInput,
   documentsLink,
+  chatPaginationElement,
+  olderChatsButton,
+  newerChatsButton,
+  chatPageIndicator,
 ];
 
 if (requiredElements.some((element) => !(element instanceof HTMLElement))) {
@@ -44,6 +52,9 @@ let activeChatId = null;
 let activeChatName = "";
 let messages = [];
 let isBusy = false;
+const CHAT_PAGE_SIZE = 100;
+let chatOffset = 0;
+let chatTotal = 0;
 
 function showStatus(message) {
   chatStatus.textContent = message;
@@ -55,6 +66,8 @@ function setBusy(busy) {
   newChatButton.disabled = disabled;
   questionInput.disabled = disabled;
   sendButton.disabled = disabled;
+  olderChatsButton.disabled = disabled || chatOffset <= 0;
+  newerChatsButton.disabled = disabled || chatOffset + CHAT_PAGE_SIZE >= chatTotal;
   chatListElement.querySelectorAll("button").forEach((button) => {
     button.disabled = disabled;
   });
@@ -63,18 +76,101 @@ function setBusy(busy) {
 function renderChatList() {
   chatListElement.replaceChildren();
   for (const chat of chats) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "chat-list-item";
-    button.textContent = chat.chat_name || "Neuer Chat";
-    button.setAttribute(
+    const row = document.createElement("div");
+    row.className = "chat-list-row";
+
+    const selectButton = document.createElement("button");
+    selectButton.type = "button";
+    selectButton.className = "chat-list-item";
+    selectButton.textContent = chat.chat_name || "Neuer Chat";
+    selectButton.setAttribute(
       "aria-current",
       chat.chat_id === activeChatId ? "true" : "false",
     );
-    button.disabled = isBusy || !session;
-    button.addEventListener("click", () => openChat(chat.chat_id));
-    chatListElement.append(button);
+    selectButton.disabled = isBusy || !session;
+    selectButton.addEventListener("click", () => openChat(chat.chat_id));
+
+    const menu = document.createElement("details");
+    menu.className = "chat-list-menu";
+    const menuToggle = document.createElement("summary");
+    menuToggle.textContent = "⋮";
+    menuToggle.setAttribute("aria-label", `Optionen für ${chat.chat_name || "Neuer Chat"}`);
+    const menuActions = document.createElement("div");
+    menuActions.className = "chat-list-menu-actions";
+
+    const renameButton = document.createElement("button");
+    renameButton.type = "button";
+    renameButton.textContent = "Umbenennen";
+    renameButton.disabled = isBusy || !session;
+    renameButton.addEventListener("click", () => {
+      menu.open = false;
+      void renameChat(chat);
+    });
+
+    const deleteButton = document.createElement("button");
+    deleteButton.type = "button";
+    deleteButton.textContent = "Löschen";
+    deleteButton.disabled = isBusy || !session;
+    deleteButton.addEventListener("click", () => {
+      menu.open = false;
+      void deleteChat(chat);
+    });
+
+    menuActions.append(renameButton, deleteButton);
+    menu.append(menuToggle, menuActions);
+    row.append(selectButton, menu);
+    chatListElement.append(row);
   }
+}
+
+function renderChatPagination() {
+  chatPaginationElement.hidden = chatTotal <= CHAT_PAGE_SIZE;
+  chatPageIndicator.textContent =
+    chatTotal === 0
+      ? "0 Chats"
+      : `${chatOffset + 1}–${Math.min(chatOffset + chats.length, chatTotal)} von ${chatTotal}`;
+  olderChatsButton.disabled = isBusy || chatOffset <= 0;
+  newerChatsButton.disabled = isBusy || chatOffset + CHAT_PAGE_SIZE >= chatTotal;
+}
+
+function lastChatPageOffset(total) {
+  return total > 0 ? Math.floor((total - 1) / CHAT_PAGE_SIZE) * CHAT_PAGE_SIZE : 0;
+}
+
+async function requestChatPage(offset) {
+  const data = await sessionApi.apiRequest(
+    `/v2/chats?limit=${CHAT_PAGE_SIZE}&offset=${offset}`,
+  );
+  const pagination = data.pagination;
+  if (
+    !Array.isArray(data.chats) ||
+    !pagination ||
+    !Number.isInteger(pagination.total) ||
+    pagination.total < 0 ||
+    !Number.isInteger(pagination.offset) ||
+    pagination.offset < 0
+  ) {
+    throw new Error("Die Chatliste hat ein ungültiges Format.");
+  }
+
+  return {
+    chats: data.chats
+      .map((chat) => ({
+        chat_id: String(chat.chat_id),
+        chat_name: typeof chat.chat_name === "string" ? chat.chat_name : "",
+      }))
+      .reverse(),
+    total: pagination.total,
+    offset: pagination.offset,
+  };
+}
+
+function showChatPage(page) {
+  chats = page.chats;
+  chatTotal = page.total;
+  chatOffset = page.offset;
+  renderChatList();
+  renderChatPagination();
 }
 
 function documentEndpoint(filePath) {
@@ -527,22 +623,12 @@ async function openChat(chatId) {
 async function loadChats() {
   setBusy(true);
   try {
-    const data = await sessionApi.apiRequest("/v2/chats?limit=100");
-    if (!Array.isArray(data.chats)) {
-      throw new Error("Die Chatliste hat ein ungültiges Format.");
+    let page = await requestChatPage(0);
+    const newestOffset = lastChatPageOffset(page.total);
+    if (newestOffset > 0) {
+      page = await requestChatPage(newestOffset);
     }
-
-    chats = data.chats
-      .map((chat) => ({
-        chat_id: String(chat.chat_id),
-        chat_name: typeof chat.chat_name === "string" ? chat.chat_name : "",
-      }))
-      .reverse();
-    renderChatList();
-
-    if (data.pagination && data.pagination.total > chats.length) {
-      chatListStatus.textContent = "Es werden höchstens 100 Chats angezeigt.";
-    }
+    showChatPage(page);
   } finally {
     setBusy(false);
   }
@@ -551,6 +637,105 @@ async function loadChats() {
     await openChat(chats[0].chat_id);
   } else {
     renderMessages();
+  }
+}
+
+async function changeChatPage(offset) {
+  if (isBusy || offset < 0 || offset >= chatTotal) {
+    return;
+  }
+
+  chatListStatus.textContent = "";
+  setBusy(true);
+  try {
+    showChatPage(await requestChatPage(offset));
+  } catch (error) {
+    chatListStatus.textContent =
+      error instanceof Error ? error.message : "Die Chatliste konnte nicht geladen werden.";
+  } finally {
+    setBusy(false);
+    renderChatPagination();
+  }
+}
+
+async function renameChat(chat) {
+  if (isBusy || !session) {
+    return;
+  }
+
+  const requestedName = window.prompt("Neuer Chatname (maximal 50 Zeichen):", chat.chat_name);
+  if (requestedName === null) {
+    return;
+  }
+
+  const newName = requestedName.trim();
+  if (!newName || newName.length > 50) {
+    showStatus("Der Chatname muss 1 bis 50 Zeichen lang sein.");
+    return;
+  }
+
+  setBusy(true);
+  showStatus("");
+  try {
+    await sessionApi.apiRequest(
+      `/v2/chats/${encodeURIComponent(chat.chat_id)}/rename`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ new_name: newName }),
+      },
+    );
+    chat.chat_name = newName;
+    if (activeChatId === chat.chat_id) {
+      activeChatName = newName;
+      updateActiveChatTitle();
+    }
+    renderChatList();
+  } catch (error) {
+    showStatus(error instanceof Error ? error.message : "Der Chat konnte nicht umbenannt werden.");
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function deleteChat(chat) {
+  if (isBusy || !session) {
+    return;
+  }
+  if (!window.confirm(`Möchtest du den Chat "${chat.chat_name || "Neuer Chat"}" löschen?`)) {
+    return;
+  }
+
+  setBusy(true);
+  showStatus("");
+  try {
+    await sessionApi.apiRequest(
+      `/v2/chats/${encodeURIComponent(chat.chat_id)}/delete`,
+      { method: "DELETE" },
+    );
+    chatTotal = Math.max(0, chatTotal - 1);
+    if (activeChatId === chat.chat_id) {
+      activeChatId = null;
+      activeChatName = "";
+      messages = [];
+      updateActiveChatTitle();
+      renderMessages();
+    }
+
+    const pageOffset = Math.min(chatOffset, lastChatPageOffset(chatTotal));
+    try {
+      showChatPage(await requestChatPage(pageOffset));
+    } catch (error) {
+      chatListStatus.textContent =
+        `Der Chat wurde gelöscht, aber die Liste konnte nicht aktualisiert werden: ${
+          error instanceof Error ? error.message : "Unbekannter Fehler."
+        }`;
+    }
+  } catch (error) {
+    showStatus(error instanceof Error ? error.message : "Der Chat konnte nicht gelöscht werden.");
+  } finally {
+    setBusy(false);
+    renderChatPagination();
   }
 }
 
@@ -579,8 +764,18 @@ async function createServerChat() {
 
   activeChatId = String(data.chat_id);
   activeChatName = "";
-  chats.unshift({ chat_id: activeChatId, chat_name: "" });
-  renderChatList();
+  chatTotal += 1;
+  const newestOffset = lastChatPageOffset(chatTotal);
+  if (newestOffset === chatOffset) {
+    chats.unshift({ chat_id: activeChatId, chat_name: "" });
+    if (chats.length > CHAT_PAGE_SIZE) {
+      chats.pop();
+    }
+    renderChatList();
+    renderChatPagination();
+  } else {
+    showChatPage(await requestChatPage(newestOffset));
+  }
   updateActiveChatTitle();
 }
 
@@ -665,6 +860,12 @@ questionInput.addEventListener("input", () => {
 });
 
 newChatButton.addEventListener("click", startNewChat);
+olderChatsButton.addEventListener("click", () => {
+  void changeChatPage(chatOffset - CHAT_PAGE_SIZE);
+});
+newerChatsButton.addEventListener("click", () => {
+  void changeChatPage(chatOffset + CHAT_PAGE_SIZE);
+});
 logoutButton.addEventListener("click", sessionApi.clearSession);
 
 async function initializeChat() {
