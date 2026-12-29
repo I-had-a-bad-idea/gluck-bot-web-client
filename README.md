@@ -17,6 +17,11 @@ after an unexpected 401 response. Visitors without a usable session are
 redirected to `/login`. Chat messages render common Markdown formatting without
 interpreting raw HTML. Links to internal document paths and source entries use
 the authenticated V2 document endpoint and download the file.
+Teachers can upload supported documents from the chat page. The upload form
+is on the separate `/documents` page, shows the selected file name and size,
+and organizes files by grade and subject. New uploads are restricted to
+teachers by default. Supported types are HTML, TXT, Markdown, CSV, JSON, PDF,
+and DOCX files up to 50 MB.
 
 The authenticated settings page is served at `/settings`. It supports changing
 the username or password and deleting the account

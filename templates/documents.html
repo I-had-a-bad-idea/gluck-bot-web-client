@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Gluck-Bot | Dokumente</title>
+    <link rel="stylesheet" href="/static/site.css">
+    <script src="/static/session.js" defer></script>
+    <script src="/static/documents.js" defer></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/">Gluck-Bot</a>
+      <nav aria-label="Hauptnavigation">
+        <a href="/chat">Zum Chat</a>
+        <a href="/settings">Einstellungen</a>
+        <button id="logout-button" type="button">Abmelden</button>
+      </nav>
+    </header>
+    <main class="page-main settings-main">
+      <h1>Dokument hochladen</h1>
+      <p class="settings-description">
+        Wähle Jahrgang und Fach aus und gib dem Dokument einen passenden Namen.
+      </p>
+      <form id="document-upload-form" class="auth-form" method="post"
+            action="/v2/document/add" enctype="multipart/form-data">
+        <p>
+          <label for="upload-grade">Jahrgang</label>
+          <select id="upload-grade" name="grade">
+            <option value="grade5">5. Jahrgang</option>
+            <option value="grade6">6. Jahrgang</option>
+            <option value="grade7">7. Jahrgang</option>
+            <option value="grade8">8. Jahrgang</option>
+            <option value="grade9">9. Jahrgang</option>
+            <option value="grade10">10. Jahrgang</option>
+            <option value="grade11">Q11</option>
+            <option value="grade12">Q12</option>
+            <option value="grade13">Q13</option>
+          </select>
+        </p>
+        <p>
+          <label for="upload-subject">Fach</label>
+          <select id="upload-subject" name="subject">
+            <option value="biology">Biologie</option>
+            <option value="chemistry">Chemie</option>
+            <option value="german">Deutsch</option>
+            <option value="english">Englisch</option>
+            <option value="french">Französisch</option>
+            <option value="geography">Geografie</option>
+            <option value="history">Geschichte</option>
+            <option value="informatics">Informatik</option>
+            <option value="art">Kunst</option>
+            <option value="latin">Latein</option>
+            <option value="math">Mathematik</option>
+            <option value="music">Musik</option>
+            <option value="physics">Physik</option>
+            <option value="politics-&-society">Politik und Gesellschaft</option>
+            <option value="religion">Religion</option>
+            <option value="sport">Sport</option>
+            <option value="economy-&-law">Wirtschaft und Recht</option>
+          </select>
+        </p>
+        <p>
+          <label for="upload-name">Dateiname (ohne Endung)</label>
+          <input id="upload-name" name="document_name" type="text"
+                 maxlength="120" autocomplete="off" required>
+        </p>
+        <p>
+          <label for="upload-file">Datei</label>
+          <input id="upload-file" name="file" type="file"
+                 accept=".html,.txt,.md,.csv,.json,.pdf,.docx" required>
+        </p>
+        <p id="upload-file-status" class="file-selection" role="status"
+           aria-live="polite">Noch keine Datei ausgewählt.</p>
+        <label class="document-visibility">
+          <input id="upload-teacher-only" name="teacher_only" type="checkbox" checked>
+          Nur für Lehrkräfte sichtbar
+        </label>
+        <button id="upload-submit" type="submit">Hochladen</button>
+        <p id="upload-status" class="settings-status" role="status"
+           aria-live="polite"></p>
+      </form>
+    </main>
+  </body>
+</html>

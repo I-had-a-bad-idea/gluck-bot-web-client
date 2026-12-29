@@ -189,7 +189,8 @@ textarea:focus-visible {
   margin: 0;
 }
 
-.auth-form input {
+.auth-form input,
+.auth-form select {
   width: 100%;
   min-height: 2.75rem;
   padding: 0.55rem 0.7rem;
@@ -201,6 +202,25 @@ textarea:focus-visible {
 
 .auth-form input:focus {
   border-color: var(--color-primary);
+}
+
+.auth-form input[type="checkbox"] {
+  width: auto;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+}
+
+.document-visibility {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.file-selection {
+  margin: 0;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
 }
 
 .auth-form button {

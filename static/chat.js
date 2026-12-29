@@ -12,6 +12,7 @@ const chatForm = document.querySelector("#chat-form");
 const questionInput = document.querySelector("#question");
 const sendButton = document.querySelector("#send-button");
 const useDocumentsInput = document.querySelector("#use-documents");
+const documentsLink = document.querySelector("#documents-link");
 
 const requiredElements = [
   chatListElement,
@@ -26,6 +27,7 @@ const requiredElements = [
   questionInput,
   sendButton,
   useDocumentsInput,
+  documentsLink,
 ];
 
 if (requiredElements.some((element) => !(element instanceof HTMLElement))) {
@@ -673,6 +675,7 @@ async function initializeChat() {
       return;
     }
     settingsLink.hidden = sessionApi.isAnonymous();
+    documentsLink.hidden = session.is_teacher !== true;
 
     await loadChats();
   } catch (error) {
