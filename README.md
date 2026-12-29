@@ -14,7 +14,9 @@ stored session. The login page also supports starting an anonymous session.
 The chat page is served at `/chat`. It uses the V2 chat API for history and
 questions, refreshes access tokens shortly before expiry, and retries once
 after an unexpected 401 response. Visitors without a usable session are
-redirected to `/login`.
+redirected to `/login`. Chat messages render common Markdown formatting without
+interpreting raw HTML. Links to internal document paths and source entries use
+the authenticated V2 document endpoint and download the file.
 
 The authenticated settings page is served at `/settings`. It supports changing
 the username or password and deleting the account

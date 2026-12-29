@@ -159,7 +159,7 @@
     return refreshPromise;
   }
 
-  async function apiRequest(path, options = {}) {
+  async function authenticatedFetch(path, options = {}) {
     if (!session) {
       session = readSession();
     }
@@ -186,6 +186,11 @@
       response = await sendRequest();
     }
 
+    return response;
+  }
+
+  async function apiRequest(path, options = {}) {
+    const response = await authenticatedFetch(path, options);
     const data = await readJsonResponse(response);
     if (!response.ok) {
       throw new Error(messageFromErrorResponse(data, response.status));
@@ -242,6 +247,7 @@
 
   window.GluckSession = Object.freeze({
     apiRequest,
+    authenticatedFetch,
     clearSession,
     isAnonymous,
     readSession,

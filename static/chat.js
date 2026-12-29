@@ -75,6 +75,341 @@ function renderChatList() {
   }
 }
 
+function documentEndpoint(filePath) {
+  let normalizedPath;
+  try {
+    normalizedPath = decodeURIComponent(filePath)
+      .replace(/\\/g, "/")
+      .replace(/^(?:\.\/)+/, "");
+  } catch {
+    return null;
+  }
+
+  if (
+    !normalizedPath ||
+    normalizedPath.startsWith("/") ||
+    /^[a-zA-Z]:\//.test(normalizedPath) ||
+    normalizedPath.includes("?") ||
+    normalizedPath.includes("#")
+  ) {
+    return null;
+  }
+
+  const pathParts = normalizedPath.split("/");
+  if (pathParts.some((part) => !part || part === "." || part === "..")) {
+    return null;
+  }
+
+  try {
+    return `/v2/document/${pathParts.map((part) => encodeURIComponent(part)).join("/")}`;
+  } catch {
+    return null;
+  }
+}
+
+function createMarkdownLink(href, label) {
+  const normalizedHref = href.trim();
+  const lowerHref = normalizedHref.toLowerCase();
+  if (
+    lowerHref.startsWith("https://") ||
+    lowerHref.startsWith("http://") ||
+    lowerHref.startsWith("mailto:")
+  ) {
+    const anchor = document.createElement("a");
+    anchor.href = normalizedHref;
+    anchor.textContent = label;
+    if (!lowerHref.startsWith("mailto:")) {
+      anchor.target = "_blank";
+      anchor.rel = "noopener noreferrer";
+    }
+    return anchor;
+  }
+
+  if (normalizedHref.startsWith("#")) {
+    const anchor = document.createElement("a");
+    anchor.href = normalizedHref;
+    anchor.textContent = label;
+    return anchor;
+  }
+
+  if (/^[a-z][a-z0-9+.-]*:/i.test(normalizedHref)) {
+    return document.createTextNode(label);
+  }
+
+  const endpoint = documentEndpoint(normalizedHref);
+  if (!endpoint) {
+    return document.createTextNode(label);
+  }
+
+  const anchor = document.createElement("a");
+  anchor.href = endpoint;
+  anchor.textContent = label;
+  anchor.dataset.documentPath = normalizedHref;
+  anchor.addEventListener("click", (event) => {
+    event.preventDefault();
+    void downloadDocument(normalizedHref, anchor);
+  });
+  return anchor;
+}
+
+function renderInline(container, text) {
+  const pattern =
+    /`([^`\n]+)`|\*\*([^*\n]+)\*\*|__([^_\n]+)__|~~([^~\n]+)~~|\*([^*\n]+)\*|_([^_\n]+)_|\[([^\]\n]+)\]\(([^)\n]+?)(?:\s+"([^"]*)")?\)/g;
+  let cursor = 0;
+
+  for (const match of text.matchAll(pattern)) {
+    container.append(document.createTextNode(text.slice(cursor, match.index)));
+    let node;
+    if (match[1] !== undefined) {
+      node = document.createElement("code");
+      node.textContent = match[1];
+    } else if (match[2] !== undefined || match[3] !== undefined) {
+      node = document.createElement("strong");
+      renderInline(node, match[2] || match[3]);
+    } else if (match[4] !== undefined) {
+      node = document.createElement("del");
+      renderInline(node, match[4]);
+    } else if (match[5] !== undefined || match[6] !== undefined) {
+      node = document.createElement("em");
+      renderInline(node, match[5] || match[6]);
+    } else {
+      node = createMarkdownLink(match[8], match[7]);
+      if (node instanceof HTMLAnchorElement && match[9]) {
+        node.title = match[9];
+      }
+    }
+    container.append(node);
+    cursor = match.index + match[0].length;
+  }
+  container.append(document.createTextNode(text.slice(cursor)));
+}
+
+function tableCells(line) {
+  return line
+    .trim()
+    .replace(/^\|/, "")
+    .replace(/\|$/, "")
+    .split("|")
+    .map((cell) => cell.trim());
+}
+
+function renderMarkdownTable(container, headerLine, separatorLine, lines) {
+  const headers = tableCells(headerLine);
+  const alignments = tableCells(separatorLine).map((cell) => {
+    if (cell.startsWith(":") && cell.endsWith(":")) return "center";
+    if (cell.endsWith(":")) return "right";
+    if (cell.startsWith(":")) return "left";
+    return "";
+  });
+  const table = document.createElement("table");
+  const head = document.createElement("thead");
+  const headerRow = document.createElement("tr");
+  headers.forEach((value, index) => {
+    const cell = document.createElement("th");
+    cell.scope = "col";
+    cell.style.textAlign = alignments[index] || "";
+    renderInline(cell, value);
+    headerRow.append(cell);
+  });
+  head.append(headerRow);
+  table.append(head);
+
+  const body = document.createElement("tbody");
+  for (const line of lines) {
+    const values = tableCells(line);
+    const row = document.createElement("tr");
+    headers.forEach((_, index) => {
+      const cell = document.createElement("td");
+      cell.style.textAlign = alignments[index] || "";
+      renderInline(cell, values[index] || "");
+      row.append(cell);
+    });
+    body.append(row);
+  }
+  table.append(body);
+  container.append(table);
+}
+
+function renderMarkdown(container, markdown) {
+  const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
+  let index = 0;
+  let paragraphLines = [];
+
+  const flushParagraph = () => {
+    if (paragraphLines.length === 0) return;
+    const paragraph = document.createElement("p");
+    renderInline(paragraph, paragraphLines.join(" "));
+    container.append(paragraph);
+    paragraphLines = [];
+  };
+
+  while (index < lines.length) {
+    const line = lines[index];
+    const fence = line.match(/^ {0,3}(```+|~~~+)\s*([\w-]*)\s*$/);
+    const heading = line.match(/^ {0,3}(#{1,6})(?:\s+|$)(.*?)\s*#*\s*$/);
+    const unorderedItem = line.match(/^ {0,3}[-*+]\s+(.*)$/);
+    const orderedItem = line.match(/^ {0,3}\d+\.\s+(.*)$/);
+
+    if (line.trim() === "") {
+      flushParagraph();
+      index += 1;
+      continue;
+    }
+
+    if (fence) {
+      flushParagraph();
+      const marker = fence[1][0];
+      const markerLength = fence[1].length;
+      const codeLines = [];
+      index += 1;
+      while (
+        index < lines.length &&
+        !new RegExp(`^ {0,3}${marker}{${markerLength},}\\s*$`).test(lines[index])
+      ) {
+        codeLines.push(lines[index]);
+        index += 1;
+      }
+      if (index < lines.length) index += 1;
+
+      const pre = document.createElement("pre");
+      const code = document.createElement("code");
+      if (/^[\w-]+$/.test(fence[2])) {
+        code.className = `language-${fence[2]}`;
+      }
+      code.textContent = codeLines.join("\n");
+      pre.append(code);
+      container.append(pre);
+      continue;
+    }
+
+    if (heading) {
+      flushParagraph();
+      const element = document.createElement(`h${heading[1].length}`);
+      renderInline(element, heading[2]);
+      container.append(element);
+      index += 1;
+      continue;
+    }
+
+    if (/^ {0,3}(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/.test(line)) {
+      flushParagraph();
+      container.append(document.createElement("hr"));
+      index += 1;
+      continue;
+    }
+
+    if (
+      index + 1 < lines.length &&
+      line.includes("|") &&
+      /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(lines[index + 1])
+    ) {
+      flushParagraph();
+      const tableLines = [];
+      index += 2;
+      while (index < lines.length && lines[index].includes("|") && lines[index].trim()) {
+        tableLines.push(lines[index]);
+        index += 1;
+      }
+      renderMarkdownTable(container, line, lines[index - tableLines.length - 1], tableLines);
+      continue;
+    }
+
+    if (/^ {0,3}>/.test(line)) {
+      flushParagraph();
+      const quoteLines = [];
+      while (index < lines.length && /^ {0,3}>/.test(lines[index])) {
+        quoteLines.push(lines[index].replace(/^ {0,3}> ?/, ""));
+        index += 1;
+      }
+      const quote = document.createElement("blockquote");
+      renderMarkdown(quote, quoteLines.join("\n"));
+      container.append(quote);
+      continue;
+    }
+
+    if (unorderedItem || orderedItem) {
+      flushParagraph();
+      const isOrdered = orderedItem !== null;
+      const list = document.createElement(isOrdered ? "ol" : "ul");
+      while (index < lines.length) {
+        const item = lines[index].match(
+          isOrdered ? /^ {0,3}\d+\.\s+(.*)$/ : /^ {0,3}[-*+]\s+(.*)$/,
+        );
+        if (!item) break;
+        const listItem = document.createElement("li");
+        renderInline(listItem, item[1]);
+        list.append(listItem);
+        index += 1;
+      }
+      container.append(list);
+      continue;
+    }
+
+    paragraphLines.push(line.trim());
+    index += 1;
+  }
+  flushParagraph();
+}
+
+function getDownloadFilename(response, filePath) {
+  const disposition = response.headers.get("Content-Disposition") || "";
+  const encodedName = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+  const plainName = disposition.match(/filename="([^"]+)"|filename=([^;]+)/i);
+  let filename = filePath.split(/[\\/]/).pop() || "document";
+  if (encodedName) {
+    try {
+      filename = decodeURIComponent(encodedName[1]);
+    } catch {
+      filename = filePath.split(/[\\/]/).pop() || "document";
+    }
+  } else if (plainName) {
+    filename = (plainName[1] || plainName[2]).trim();
+  }
+  return filename.replace(/[\x00-\x1f<>:"/\\|?*]/g, "_") || "document";
+}
+
+async function downloadDocument(filePath, link) {
+  if (link.getAttribute("aria-busy") === "true") return;
+  const endpoint = documentEndpoint(filePath);
+  if (!endpoint) {
+    showStatus("Der Dokumentpfad ist ungültig.");
+    return;
+  }
+
+  link.setAttribute("aria-busy", "true");
+  try {
+    const response = await sessionApi.authenticatedFetch(endpoint);
+    if (!response.ok) {
+      let data = {};
+      try {
+        data = await response.json();
+      } catch {
+        data = {};
+      }
+      const apiError = data.error && typeof data.error === "object" ? data.error : {};
+      const parts = [apiError.message, apiError.details, apiError.suggestion, data.message];
+      const message = parts.filter((part) => typeof part === "string" && part.length > 0).join(" ");
+      throw new Error(message || `Der Download ist fehlgeschlagen (HTTP ${response.status}).`);
+    }
+
+    const objectUrl = URL.createObjectURL(await response.blob());
+    const downloadLink = document.createElement("a");
+    downloadLink.href = objectUrl;
+    downloadLink.download = getDownloadFilename(response, filePath);
+    document.body.append(downloadLink);
+    downloadLink.click();
+    downloadLink.remove();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    showStatus("");
+  } catch (error) {
+    showStatus(
+      error instanceof Error ? error.message : "Das Dokument konnte nicht heruntergeladen werden.",
+    );
+  } finally {
+    link.removeAttribute("aria-busy");
+  }
+}
+
 function renderSources(sources) {
   if (!Array.isArray(sources) || sources.length === 0) {
     return null;
@@ -89,11 +424,19 @@ function renderSources(sources) {
   const list = document.createElement("ul");
   for (const source of sources) {
     const item = document.createElement("li");
-    const name =
-      source && typeof source.source === "string" ? source.source : "Quelle";
+    const name = source && typeof source.source === "string" ? source.source : "";
     const lastViewed =
       source && typeof source.last_viewed === "string" ? source.last_viewed : "";
-    item.textContent = lastViewed ? `${name} · ${lastViewed}` : name;
+    if (name) {
+      item.append(createMarkdownLink(name, name));
+    } else {
+      item.append(document.createTextNode("Quelle"));
+    }
+    if (lastViewed) {
+      const viewed = document.createElement("span");
+      viewed.textContent = ` · ${lastViewed}`;
+      item.append(viewed);
+    }
     list.append(item);
   }
   details.append(list);
@@ -123,9 +466,9 @@ function renderMessages() {
     speaker.className = "message-speaker";
     speaker.textContent = message.role === "user" ? "Du" : "Gluck-Bot";
 
-    const content = document.createElement("p");
+    const content = document.createElement("div");
     content.className = "message-content";
-    content.textContent = message.content;
+    renderMarkdown(content, message.content);
     article.append(speaker, content);
 
     const sources = renderSources(message.sources);
