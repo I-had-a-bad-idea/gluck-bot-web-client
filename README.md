@@ -6,8 +6,10 @@ from `static/` at `/static/`.
 
 The login and registration pages are served at `/login` and `/register`. Their
 form handler posts to the V2 account API and keeps the returned session tokens
-in `sessionStorage` for the current browser tab.
+in `localStorage` across browser visits. The chat refreshes short-lived access
+tokens automatically and persists the rotated tokens; logging out removes the
+stored session. The login page also supports starting an anonymous session.
 
 The chat page is served at `/chat`. It uses the V2 chat API for history and
-questions, and refreshes the session token when the API reports an expired
-access token.
+questions, refreshes access tokens shortly before expiry, and retries once
+after an unexpected 401 response.

@@ -1,13 +1,111 @@
 "use strict";
 
+const SESSION_KEY = "gluck-bot.session";
 const authForm = document.querySelector("[data-auth-form]");
 const authStatus = document.querySelector("[data-auth-status]");
+const anonymousButton = document.querySelector("[data-anonymous-login]");
 
 const showMessage = (message) => {
   if (authStatus instanceof HTMLElement) {
     authStatus.textContent = message;
   }
 };
+
+function messageFromErrorResponse(data, status) {
+  const apiError = data.error && typeof data.error === "object" ? data.error : {};
+  const parts = [apiError.message, apiError.details, apiError.suggestion, data.message];
+  const message = parts.filter((part) => typeof part === "string" && part.length > 0).join(" ");
+  return message || `Die Anfrage ist fehlgeschlagen (HTTP ${status}).`;
+}
+
+async function readJsonResponse(response) {
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error("Der Server hat keine gültige JSON-Antwort gesendet.");
+  }
+
+  if (!data || typeof data !== "object") {
+    throw new Error("Der Server hat eine unerwartete Antwort gesendet.");
+  }
+  return data;
+}
+
+function sessionFromResponse(result) {
+  const accessToken = result.jwt && result.jwt.token;
+  const refreshToken = result.refresh_token && result.refresh_token.token;
+  const expiresIn = result.jwt && result.jwt.expires_in;
+  if (
+    typeof accessToken !== "string" ||
+    typeof refreshToken !== "string" ||
+    typeof expiresIn !== "number" ||
+    !Number.isFinite(expiresIn) ||
+    expiresIn <= 0
+  ) {
+    throw new Error("Der Server hat ungültige Sitzungstoken gesendet.");
+  }
+
+  return {
+    access_token: accessToken,
+    refresh_token: refreshToken,
+    access_token_expires_at: Date.now() + expiresIn * 1000,
+    is_teacher: result.is_teacher === true,
+  };
+}
+
+async function authenticate(endpoint, payload, successMessage) {
+  const buttons = [
+    ...(authForm instanceof HTMLFormElement
+      ? authForm.querySelectorAll('button[type="submit"]')
+      : []),
+    ...(anonymousButton instanceof HTMLButtonElement ? [anonymousButton] : []),
+  ];
+  buttons.forEach((button) => {
+    button.disabled = true;
+  });
+  showMessage("");
+
+  try {
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+    const result = await readJsonResponse(response);
+
+    if (!response.ok) {
+      throw new Error(messageFromErrorResponse(result, response.status));
+    }
+
+    const session = sessionFromResponse(result);
+    try {
+      localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+      sessionStorage.removeItem(SESSION_KEY);
+    } catch {
+      throw new Error("Anmeldung erfolgreich, aber die Sitzung konnte nicht gespeichert werden.");
+    }
+
+    if (authForm instanceof HTMLFormElement) {
+      authForm.reset();
+    }
+    showMessage(successMessage);
+    window.location.assign("/chat");
+  } catch (error) {
+    showMessage(
+      error instanceof Error
+        ? error.message
+        : "Der Server ist nicht erreichbar. Bitte versuche es erneut.",
+    );
+  } finally {
+    buttons.forEach((button) => {
+      button.disabled = false;
+    });
+  }
+}
 
 if (!(authStatus instanceof HTMLElement)) {
   throw new Error("Das Statusfeld des Anmeldeformulars fehlt.");
@@ -22,19 +120,14 @@ if (!(authStatus instanceof HTMLElement)) {
   const endpoint = endpoints[formType];
   const usernameInput = authForm.elements.namedItem("username");
   const passwordInput = authForm.elements.namedItem("password");
-  const submitButton = authForm.querySelector('button[type="submit"]');
 
   if (
     typeof endpoint === "string" &&
     usernameInput instanceof HTMLInputElement &&
-    passwordInput instanceof HTMLInputElement &&
-    submitButton instanceof HTMLButtonElement
+    passwordInput instanceof HTMLInputElement
   ) {
-    authForm.addEventListener("submit", async (event) => {
+    authForm.addEventListener("submit", (event) => {
       event.preventDefault();
-      authStatus.textContent = "";
-      submitButton.disabled = true;
-
       const payload = {
         username: usernameInput.value,
         password: passwordInput.value,
@@ -44,79 +137,29 @@ if (!(authStatus instanceof HTMLElement)) {
         const teacherPasswordInput = authForm.elements.namedItem("teacher_password");
         if (!(teacherPasswordInput instanceof HTMLInputElement)) {
           showMessage("Das Formular ist unvollständig. Bitte lade die Seite neu.");
-          submitButton.disabled = false;
           return;
         }
         payload.teacher_password = teacherPasswordInput.value;
       }
 
-      try {
-        const response = await fetch(endpoint, {
-          method: "POST",
-          headers: {
-            Accept: "application/json",
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(payload),
-        });
-        let result;
-        try {
-          result = await response.json();
-        } catch {
-          throw new Error("Der Server hat keine gültige JSON-Antwort gesendet.");
-        }
-
-        if (!result || typeof result !== "object") {
-          throw new Error("Der Server hat eine unerwartete Antwort gesendet.");
-        }
-
-        if (!response.ok) {
-          const apiError =
-            result.error && typeof result.error === "object" ? result.error : {};
-          const errorMessage = apiError.message || result.message || "Anmeldung fehlgeschlagen.";
-          const details = apiError.details;
-          const suggestion = apiError.suggestion;
-          showMessage([errorMessage, details, suggestion].filter(Boolean).join(" "));
-          return;
-        }
-
-        const accessToken = result.jwt && result.jwt.token;
-        const refreshToken = result.refresh_token && result.refresh_token.token;
-        if (typeof accessToken !== "string" || typeof refreshToken !== "string") {
-          throw new Error("Der Server hat eine unerwartete Antwort gesendet.");
-        }
-
-        try {
-          sessionStorage.setItem(
-            "gluck-bot.session",
-            JSON.stringify({
-              access_token: accessToken,
-              refresh_token: refreshToken,
-              expires_in: result.jwt.expires_in,
-              is_teacher: result.is_teacher === true,
-            }),
-          );
-        } catch {
-          showMessage("Anmeldung erfolgreich, aber die Sitzung konnte nicht gespeichert werden.");
-          return;
-        }
-
-        authForm.reset();
-        showMessage(
-          formType === "register"
-            ? "Konto erstellt. Du bist jetzt angemeldet."
-            : "Du bist jetzt angemeldet.",
-        );
-      } catch (error) {
-        showMessage(
-          error instanceof Error
-            ? error.message
-            : "Der Server ist nicht erreichbar. Bitte versuche es erneut.",
-        );
-      } finally {
-        submitButton.disabled = false;
-      }
+      void authenticate(
+        endpoint,
+        payload,
+        formType === "register"
+          ? "Konto erstellt. Du bist jetzt angemeldet."
+          : "Du bist jetzt angemeldet.",
+      );
     });
+
+    if (anonymousButton instanceof HTMLButtonElement) {
+      anonymousButton.addEventListener("click", () => {
+        void authenticate(
+          "/v2/account/login/anonymous",
+          {},
+          "Du verwendest Gluck-Bot anonym.",
+        );
+      });
+    }
   } else {
     showMessage("Das Formular ist unvollständig. Bitte lade die Seite neu.");
   }

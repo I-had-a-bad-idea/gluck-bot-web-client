@@ -1,6 +1,8 @@
 "use strict";
 
 const SESSION_KEY = "gluck-bot.session";
+const REFRESH_LOCK_NAME = "gluck-bot-session-refresh";
+const ACCESS_TOKEN_REFRESH_BUFFER_MS = 30_000;
 const chatListElement = document.querySelector("#chat-list");
 const chatListStatus = document.querySelector("#chat-list-status");
 const chatStatus = document.querySelector("#chat-status");
@@ -37,6 +39,7 @@ let activeChatId = null;
 let activeChatName = "";
 let messages = [];
 let isBusy = false;
+let refreshPromise = null;
 
 function showStatus(message) {
   chatStatus.textContent = message;
@@ -65,23 +68,55 @@ async function readJsonResponse(response) {
 
 function saveSession() {
   try {
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    sessionStorage.removeItem(SESSION_KEY);
   } catch {
-    throw new Error("Die Sitzung konnte nicht im aktuellen Tab gespeichert werden.");
+    throw new Error("Die Sitzung konnte nicht dauerhaft gespeichert werden.");
   }
 }
 
 function clearSession() {
   session = null;
-  try {
-    sessionStorage.removeItem(SESSION_KEY);
-  } catch {
-    showStatus("Die Sitzung konnte nicht aus dem Browserspeicher entfernt werden.");
+  let failed = false;
+  for (const storageName of ["localStorage", "sessionStorage"]) {
+    try {
+      window[storageName].removeItem(SESSION_KEY);
+    } catch {
+      failed = true;
+    }
+  }
+  if (failed) {
+    showStatus("Die Sitzung konnte nicht vollständig aus dem Browserspeicher entfernt werden.");
   }
 }
 
+function validateStoredSession(parsedSession) {
+  if (
+    !parsedSession ||
+    typeof parsedSession.access_token !== "string" ||
+    typeof parsedSession.refresh_token !== "string"
+  ) {
+    clearSession();
+    throw new Error("Die gespeicherte Sitzung ist unvollständig. Bitte melde dich erneut an.");
+  }
+  return parsedSession;
+}
+
 function readSession() {
-  const storedSession = sessionStorage.getItem(SESSION_KEY);
+  let storedSession;
+  try {
+    storedSession = localStorage.getItem(SESSION_KEY);
+    if (!storedSession) {
+      storedSession = sessionStorage.getItem(SESSION_KEY);
+      if (storedSession) {
+        localStorage.setItem(SESSION_KEY, storedSession);
+        sessionStorage.removeItem(SESSION_KEY);
+      }
+    }
+  } catch {
+    throw new Error("Der Browserspeicher ist nicht verfügbar. Bitte prüfe deine Einstellungen.");
+  }
+
   if (!storedSession) {
     return null;
   }
@@ -94,18 +129,37 @@ function readSession() {
     throw new Error("Die gespeicherte Sitzung ist ungültig. Bitte melde dich erneut an.");
   }
 
-  if (
-    !parsedSession ||
-    typeof parsedSession.access_token !== "string" ||
-    typeof parsedSession.refresh_token !== "string"
-  ) {
-    clearSession();
-    throw new Error("Die gespeicherte Sitzung ist unvollständig. Bitte melde dich erneut an.");
-  }
-  return parsedSession;
+  return validateStoredSession(parsedSession);
 }
 
-async function refreshSession() {
+function accessTokenNeedsRefresh() {
+  return (
+    !Number.isFinite(session.access_token_expires_at) ||
+    session.access_token_expires_at <= Date.now() + ACCESS_TOKEN_REFRESH_BUFFER_MS
+  );
+}
+
+async function refreshSessionUnderLock(force) {
+  const previousAccessToken = session.access_token;
+  const storedSession = readSession();
+  if (storedSession) {
+    session = storedSession;
+    if (
+      session.access_token !== previousAccessToken &&
+      !accessTokenNeedsRefresh()
+    ) {
+      return;
+    }
+  }
+
+  if (!session.refresh_token) {
+    clearSession();
+    throw new Error("Kein Erneuerungstoken verfügbar. Bitte melde dich erneut an.");
+  }
+  if (!force && !accessTokenNeedsRefresh()) {
+    return;
+  }
+
   const response = await fetch("/v2/account/refresh-jwt", {
     method: "POST",
     headers: {
@@ -125,7 +179,14 @@ async function refreshSession() {
 
   const accessToken = data.jwt && data.jwt.token;
   const refreshToken = data.refresh_token && data.refresh_token.token;
-  if (typeof accessToken !== "string" || typeof refreshToken !== "string") {
+  const expiresIn = data.jwt && data.jwt.expires_in;
+  if (
+    typeof accessToken !== "string" ||
+    typeof refreshToken !== "string" ||
+    typeof expiresIn !== "number" ||
+    !Number.isFinite(expiresIn) ||
+    expiresIn <= 0
+  ) {
     throw new Error("Der Server hat ungültige Sitzungstoken gesendet.");
   }
 
@@ -133,15 +194,31 @@ async function refreshSession() {
     ...session,
     access_token: accessToken,
     refresh_token: refreshToken,
-    expires_in: data.jwt.expires_in,
+    access_token_expires_at: Date.now() + expiresIn * 1000,
   };
   saveSession();
+}
+
+function refreshSession(force = false) {
+  if (!refreshPromise) {
+    const refresh = () => refreshSessionUnderLock(force);
+    refreshPromise =
+      navigator.locks && typeof navigator.locks.request === "function"
+        ? navigator.locks.request(REFRESH_LOCK_NAME, refresh)
+        : refresh();
+    refreshPromise = refreshPromise.finally(() => {
+      refreshPromise = null;
+    });
+  }
+  return refreshPromise;
 }
 
 async function apiRequest(path, options = {}) {
   if (!session) {
     throw new Error("Bitte melde dich an, um den Chat zu verwenden.");
   }
+
+  await refreshSession();
 
   const sendRequest = () =>
     fetch(path, {
@@ -155,7 +232,7 @@ async function apiRequest(path, options = {}) {
 
   let response = await sendRequest();
   if (response.status === 401) {
-    await refreshSession();
+    await refreshSession(true);
     response = await sendRequest();
     if (response.status === 401) {
       clearSession();
