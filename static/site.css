@@ -113,9 +113,21 @@ select:focus-visible, textarea:focus-visible {
 .auth-form button { justify-self: start; }
 .document-visibility { display: flex; align-items: center; gap: 0.45rem; }
 .file-selection { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
-[data-auth-status] { min-height: 1.4em; color: var(--error); }
-.settings-status { min-height: 1.4em; color: var(--muted); }
-.settings-status[data-state="error"], .chat-status { color: var(--error); }
+
+.status-message {
+  margin: 0.6rem 0 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #63373a;
+  border-left: 3px solid var(--error);
+  border-radius: 3px;
+  color: #ffdadd;
+  background: #302022;
+  overflow-wrap: anywhere;
+}
+
+.status-message:empty { display: none; }
+.status-message[data-state="success"] { border-color: #355c43; color: #d5f3df; background: #1e2b23; }
+#chat-list-status { margin: 0; font-size: 0.85rem; }
 
 .settings-main { width: min(100% - 2rem, 48rem); }
 .settings-section { padding: 1.1rem 0; border-top: 1px solid var(--border); }
@@ -308,7 +320,7 @@ select:focus-visible, textarea:focus-visible {
 .message[data-role="user"] .message-content { border-color: #805039; background: #493328; }
 .message-sources { margin: 0 0.4rem; color: var(--muted); font-size: 0.82rem; }
 .message-sources ul { margin: 0.35rem 0; padding-left: 1.2rem; }
-.chat-status { margin: 0; padding: 0.35rem 0; font-size: 0.9rem; }
+.chat-status { margin: 0; font-size: 0.9rem; }
 
 .chat-composer {
   display: flex;

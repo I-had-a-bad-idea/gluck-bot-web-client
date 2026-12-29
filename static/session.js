@@ -2,6 +2,7 @@
 
 (() => {
   const SESSION_KEY = "gluck-bot.session";
+  const AUTH_NOTICE_KEY = "gluck-bot.auth-notice";
   const WEBCLIENT_AUTH_HEADER = "X-Gluck-Webclient";
   const REFRESH_LOCK_NAME = "gluck-bot-session-refresh";
   const ACCESS_TOKEN_REFRESH_BUFFER_MS = 30_000;
@@ -48,15 +49,33 @@
     }
   }
 
-  function clearSession() {
+  function setAuthNotice(message) {
+    if (!message) {
+      return;
+    }
+    try {
+      sessionStorage.setItem(AUTH_NOTICE_KEY, message);
+    } catch (error) {
+      console.error("Could not save the sign-in notice for the login page.", error);
+    }
+  }
+
+  function clearSession(message = "") {
     session = null;
     clearStoredSession();
+    setAuthNotice(message);
     void fetch("/webclient/logout", {
       method: "POST",
       headers: { [WEBCLIENT_AUTH_HEADER]: "1" },
     })
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(`Logout failed (HTTP ${response.status}).`);
+        }
+      })
       .catch((error) => {
         console.error("Could not clear the server-side webclient session.", error);
+        setAuthNotice("Die Abmeldung konnte serverseitig nicht vollständig abgeschlossen werden.");
       })
       .finally(() => {
         window.location.replace("/login");
@@ -95,10 +114,11 @@
     try {
       session = validateStoredSession(JSON.parse(storedSession));
     } catch (error) {
-      clearSession();
-      throw error instanceof Error
+      const message = error instanceof Error
         ? error
         : new Error("Die gespeicherte Sitzung ist ungültig. Bitte melde dich erneut an.");
+      clearSession(message.message);
+      throw message;
     }
     return session;
   }
@@ -138,7 +158,7 @@
 
     if (!response.ok) {
       if (response.status === 401) {
-        clearSession();
+        clearSession("Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.");
       }
       throw new Error(messageFromErrorResponse(data, response.status));
     }

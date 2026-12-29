@@ -23,7 +23,8 @@
           <h1>Verlauf</h1>
           <button id="new-chat-button" type="button">Neuer Chat</button>
         </div>
-        <p id="chat-list-status" class="muted" aria-live="polite"></p>
+        <p id="chat-list-status" class="muted status-message" role="status"
+           aria-live="polite"></p>
         <div id="chat-list" class="chat-list"></div>
         <nav id="chat-pagination" class="chat-pagination" aria-label="Chatverlauf-Seiten" hidden>
           <button id="older-chats-button" type="button">Ältere Chats</button>
@@ -41,7 +42,8 @@
         </header>
         <section id="messages" class="messages" role="log" aria-label="Chatverlauf"
                  aria-live="polite" aria-relevant="additions"></section>
-        <p id="chat-status" class="chat-status" role="status" aria-live="polite"></p>
+        <p id="chat-status" class="chat-status status-message" role="status"
+           aria-live="polite"></p>
         <form id="chat-form" class="chat-composer" method="post" action="/chat">
           <label class="visually-hidden" for="question">Deine Nachricht</label>
           <textarea id="question" name="question" rows="1" maxlength="5000"

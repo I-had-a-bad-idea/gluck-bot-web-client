@@ -11,6 +11,7 @@ and refresh tokens are held in `HttpOnly` cookies and rotated through the V2
 refresh endpoint. Logging out clears the server-side cookies. Both pages support
 starting an anonymous session.
 
+
 The chat page is served at `/chat`. It uses the V2 chat API for history and
 questions, refreshes access tokens shortly before expiry, and retries once
 after an unexpected 401 response. Visitors without a usable session are

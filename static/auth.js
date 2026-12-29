@@ -1,6 +1,7 @@
 "use strict";
 
 const SESSION_KEY = "gluck-bot.session";
+const AUTH_NOTICE_KEY = "gluck-bot.auth-notice";
 const authForm = document.querySelector("[data-auth-form]");
 const authStatus = document.querySelector("[data-auth-status]");
 const anonymousButton = document.querySelector("[data-anonymous-login]");
@@ -10,6 +11,21 @@ const showMessage = (message) => {
     authStatus.textContent = message;
   }
 };
+
+function showStoredAuthNotice() {
+  if (!(authStatus instanceof HTMLElement)) {
+    return;
+  }
+  try {
+    const message = sessionStorage.getItem(AUTH_NOTICE_KEY);
+    if (message) {
+      sessionStorage.removeItem(AUTH_NOTICE_KEY);
+      showMessage(message);
+    }
+  } catch (error) {
+    console.error("Could not read the sign-in notice.", error);
+  }
+}
 
 function messageFromErrorResponse(data, status) {
   const apiError = data.error && typeof data.error === "object" ? data.error : {};
@@ -135,7 +151,12 @@ function hasStoredSession() {
   return false;
 }
 
-if (hasStoredSession()) {
+const storedSession = hasStoredSession();
+if (!storedSession) {
+  showStoredAuthNotice();
+}
+
+if (storedSession) {
   window.location.replace("/chat");
 } else if (!(authStatus instanceof HTMLElement)) {
   throw new Error("Das Statusfeld des Anmeldeformulars fehlt.");
