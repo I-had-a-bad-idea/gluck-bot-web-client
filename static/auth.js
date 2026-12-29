@@ -107,7 +107,26 @@ async function authenticate(endpoint, payload, successMessage) {
   }
 }
 
-if (!(authStatus instanceof HTMLElement)) {
+function hasStoredSession() {
+  try {
+    const storedSession =
+      localStorage.getItem(SESSION_KEY) || sessionStorage.getItem(SESSION_KEY);
+    if (!storedSession) {
+      return false;
+    }
+    const parsedSession = JSON.parse(storedSession);
+    return (
+      typeof parsedSession.access_token === "string" &&
+      typeof parsedSession.refresh_token === "string"
+    );
+  } catch {
+    return false;
+  }
+}
+
+if (hasStoredSession()) {
+  window.location.replace("/chat");
+} else if (!(authStatus instanceof HTMLElement)) {
   throw new Error("Das Statusfeld des Anmeldeformulars fehlt.");
 } else if (!(authForm instanceof HTMLFormElement)) {
   showMessage("Das Formular fehlt. Bitte lade die Seite neu.");

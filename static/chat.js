@@ -88,6 +88,7 @@ function clearSession() {
   if (failed) {
     showStatus("Die Sitzung konnte nicht vollständig aus dem Browserspeicher entfernt werden.");
   }
+  window.location.replace("/login");
 }
 
 function validateStoredSession(parsedSession) {
@@ -215,6 +216,7 @@ function refreshSession(force = false) {
 
 async function apiRequest(path, options = {}) {
   if (!session) {
+    window.location.replace("/login");
     throw new Error("Bitte melde dich an, um den Chat zu verwenden.");
   }
 
@@ -520,22 +522,22 @@ questionInput.addEventListener("input", () => {
 });
 
 newChatButton.addEventListener("click", startNewChat);
-logoutButton.addEventListener("click", () => {
-  clearSession();
-  window.location.assign("/login");
-});
+logoutButton.addEventListener("click", clearSession);
 
 async function initializeChat() {
   try {
     session = readSession();
     if (!session) {
-      showStatus("Melde dich an, um deine Chats zu sehen.");
-      setBusy(false);
+      window.location.replace("/login");
       return;
     }
 
     await loadChats();
   } catch (error) {
+    if (!session) {
+      window.location.replace("/login");
+      return;
+    }
     showStatus(
       error instanceof Error ? error.message : "Der Chat konnte nicht geladen werden.",
     );

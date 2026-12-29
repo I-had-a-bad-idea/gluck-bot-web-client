@@ -2,7 +2,8 @@
 The webclient for the gluck bot
 
 The server serves `templates/index.html` as its landing page and exposes files
-from `static/` at `/static/`.
+from `static/` at `/static/`. The landing page routes visitors with a saved
+session to `/chat` and other visitors to `/login`.
 
 The login and registration pages are served at `/login` and `/register`. Their
 form handler posts to the V2 account API and keeps the returned session tokens
@@ -12,4 +13,5 @@ stored session. The login page also supports starting an anonymous session.
 
 The chat page is served at `/chat`. It uses the V2 chat API for history and
 questions, refreshes access tokens shortly before expiry, and retries once
-after an unexpected 401 response.
+after an unexpected 401 response. Visitors without a usable session are
+redirected to `/login`.
