@@ -3,6 +3,9 @@ The webclient for the gluck bot
 
 The server serves `templates/index.html` as its landing page and exposes files from `static/` at `/static/`. The landing page routes visitors with a saved session to `/chat` and other visitors to `/login`.
 
+> Note: This repo is not really interesting. It is only a client, that serves as a functional frontend.
+> The much more interesting parts of this project can be found [in the main](https://github.com/Willibald-Gluck-Gymnasium/gluck-bot) and [backend repo](https://github.com/Willibald-Gluck-Gymnasium/gluck-bot-backend).
+
 - [gluck-bot-web-client](#gluck-bot-web-client)
   - [Login/Register](#loginregister)
   - [Chat](#chat)
